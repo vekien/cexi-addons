@@ -29,7 +29,8 @@ local I = require('bestiary.items')
 -- docked: the card is a drawer on a side of the screen (edge), its tab at tab_y (a fraction of the screen's height);
 -- open: the drawer is pulled out
 local DEFAULTS = {
-    auto = true, scale = 0, opacity = 100, rows = 6, theme = 'aurora', drops = true, nm = true, compact = false,
+    auto = true, scale = 0, opacity = 100, rows = 6,
+    background = 96, -- (the card's background alone, in percent: the text over it stays as solid as Opacity has it) theme = 'aurora', drops = true, nm = true, compact = false,
     x = -1, y = -1, docked = false, open = true, edge = 'right', tab_y = -1,
     hide_engaged = true, -- the card goes while you fight (your weapon drawn), and comes back after
 }
@@ -58,6 +59,8 @@ end
 C.on_cexi = on_cexi
 
 local function clock() return vana.time.clock() end
+-- how solid the card's background is (its panel, shadow and the header's glow), apart from what is drawn on it
+local function bg_alpha() return math.max(0, math.min(100, tonumber(cfg.background) or 96)) / 100 end
 local function say(text) vana.chat.write('[Bestiary] ' .. text, 106) end
 local function fail(where, err) vana.log('bestiary ' .. where .. ': ' .. tostring(err)) end
 
@@ -322,7 +325,9 @@ local CLOSE = 24 -- (room for the close button, right of the level)
 local function draw_header(dl, x, y, w, e, mob, t, my)
     local h = S(HEAD_H)
     local mid = y + h / 2
+    U.set_window_alpha((st.win_alpha or 1) * bg_alpha()) -- (the glow is the background's)
     GFX.glow(dl, x, y, w, h, t, S(14))
+    U.set_window_alpha(st.win_alpha or 1)
     local checked = D.checked[e.id]
     local d_lo, d_hi = difficulty(mob, checked, my.level)
     local dcol = d_hi and D.DIFFICULTY[d_hi].color or P.dim
@@ -938,14 +943,18 @@ local function draw_card(t, dt, e)
             -- docked: the panel runs on past its side, so only the corners facing the screen are round
             local ext = cfg.docked and S(22) or 0
             local px0 = (cfg.docked and not right) and wx - ext or wx
+            -- the background, as solid as Background has it (the text and bars over it go by Opacity alone)
+            U.set_window_alpha(alpha * bg_alpha())
             U.shadow(dl, px0, wy, w + ext, h, S(14), U.ease(st.anim))
-            U.panel(dl, px0, wy, w + ext, h, P.bg, 0.96, S(14), P.line)
+            U.panel(dl, px0, wy, w + ext, h, P.bg, 1, S(14), P.line)
+            U.set_window_alpha(alpha)
             dl:PopClipRect()
             dl:PushClipRect({ wx, wy }, { wx + w, wy + h }, true)
 
             -- the swap to another monster: the content fades through
             local ca = U.ease(math.min(1, (t - st.swap_at) / 0.22))
-            U.set_window_alpha(alpha * (0.25 + 0.75 * ca))
+            st.win_alpha = alpha * (0.25 + 0.75 * ca)
+            U.set_window_alpha(st.win_alpha)
 
             local cy, head = draw_header(dl, wx, wy, w, e, mob, t, my)
             -- the header drags the card. Floating: anywhere (past a side docks it), and a double-click puts it back by
@@ -1070,10 +1079,10 @@ local function draw_tab(t, dt, e)
             local m = S(14)
             dl:PushClipRect({ vx - m, y - m }, { vx + tw + m, y + th + m }, false)
             for i = 3, 1, -1 do
-                dl:AddRectFilled({ bx0 - S(i), y + S(i) }, { bx1 + S(i), y + th + S(i) * 1.5 }, u32('#000000', 0.08), r + S(i), corners)
+                dl:AddRectFilled({ bx0 - S(i), y + S(i) }, { bx1 + S(i), y + th + S(i) * 1.5 }, u32('#000000', 0.08 * bg_alpha()), r + S(i), corners)
             end
-            dl:AddRectFilled({ bx0, y }, { bx1, y + th }, u32(P.bg, 0.97), r, corners)
-            dl:AddRect({ bx0, y }, { bx1, y + th }, u32(P.line, 1), r, corners, 1)
+            dl:AddRectFilled({ bx0, y }, { bx1, y + th }, u32(P.bg, bg_alpha()), r, corners)
+            dl:AddRect({ bx0, y }, { bx1, y + th }, u32(P.line, bg_alpha()), r, corners, 1)
             dl:PopClipRect()
             -- the difficulty's colour: a glow at the top and a line down the inner side
             dl:AddRectFilledMultiColor({ vx + S(2), y + S(1) }, { vx + tw - S(2), y + S(44) },
@@ -1158,7 +1167,7 @@ end
 
 local SET = {}
 local function draw_settings(t, dt)
-    local w, h = math.floor(S(400)), math.floor(S(304))
+    local w, h = math.floor(S(400)), math.floor(S(330))
     U.set_window_alpha(U.ease(st.settings_anim))
     U.push_theme()
     U.dialog('##bestiary_settings', w, h, 0, function (dl, x, y)
@@ -1205,6 +1214,12 @@ local function draw_settings(t, dt)
         ov, moved, released = slider('##bes_opacity', 'Opacity', SET.opacity or cfg.opacity, 35, 100, '%.0f%%')
         if moved then SET.opacity = math.floor(ov + 0.5) cfg.opacity = SET.opacity end
         if released and SET.opacity then SET.opacity = nil changed = true end
+        cy = cy + S(ROW)
+        -- the background alone: down to none, the text staying as Opacity has it
+        local bv
+        bv, moved, released = slider('##bes_background', 'Background', SET.background or bg_alpha() * 100, 0, 100, '%.0f%%')
+        if moved then SET.background = math.floor(bv + 0.5) cfg.background = SET.background end
+        if released and SET.background then SET.background = nil changed = true end
         cy = cy + S(ROW + 8)
 
         local bw = (cw - S(12)) / 3

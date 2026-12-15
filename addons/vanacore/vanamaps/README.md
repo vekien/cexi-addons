@@ -71,8 +71,15 @@ anywhere, drop pins with notes, and share a pin in chat.
 | `/vmap key <key>` | The key that opens the map, as `/bind` spells it: `m`, `^m` (Ctrl+M), `f9`; `none` for no key |
 | `/vmap barekey <key>` | The same for the minimap (`+m` is Shift+M) |
 | `/vmap scale <pct\|auto>` | The window's size |
-| `/vmap settings` | Two tabs: Main Viewer (theme, size, opacity, map quality, what is drawn on the map, the key) and Minimap |
+| `/vmap settings` | Two tabs: Main Viewer (theme, size, opacity, zone names, map quality, what is drawn on the map, the key) and Minimap |
 | `/vmap stats` | Maps known, textures held, and what a frame of the map costs |
+
+## On a Japanese client
+
+The zones' names are the game's own, so on a Japanese client they're in Japanese, drawn with a Japanese font from
+Windows (Meiryo, Yu Gothic or MS Gothic). Settings > Main Viewer > Zone names picks English instead. A PC without
+one of those fonts shows the English names rather than boxes. The zone list's search and `/vmap zone` find a zone by
+its English name as well, and a pin shared in chat always carries the English name, so anyone can read it.
 
 ## The maps
 
@@ -144,7 +151,8 @@ the Bestiary addon). Elsewhere neither is there: their data is CatsEyeXI's (cats
 - **The card.** Target a monster and a card by the target window says what it is, its exact HP and drops; it goes while
   you fight, steps aside while the map is open, and can be docked into the screen's edge. Its map button opens the
   Monsters tab at it. `/bes` (or `/bestiary`) for its settings, `/bes help` for the rest; Settings > Monsters turns it
-  off.
+  off. Its Opacity fades the whole card; Background fades only the panel behind the text, down to none, so the text
+  stays readable over the game.
 
 `/vmap monsters` opens the tab; `/bes book`, `/bes zone <name>` and `/bes item <name>` open it at a monster, a zone or an
 item.

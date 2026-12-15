@@ -530,7 +530,8 @@ return function (C)
                 local tx = px + S(PAD_X)
                 local name_w = pw - S(PAD_X) * 2 - ww - S(16) - (kind and S(66) or 0)
                 U.text(pdl, tx, yy + S(3), U.fit(r.name or '?', F.semi, T.small, name_w), P.text, F.semi, T.small)
-                U.text(pdl, tx, yy + S(21), U.fit(r.zone_name or '', F.text, T.tiny, name_w), P.faint, F.text, T.tiny)
+                local zname = r.zone and C.zone_name(r.zone) or r.zone_name or '' -- (as the map names it: Japanese where it does)
+                U.text(pdl, tx, yy + S(21), U.fit(zname, F.text, T.tiny, name_w), P.faint, F.text, T.tiny)
                 if kind then
                     local kw = U.measure(kind[1], F.semi, T.tiny) + S(14)
                     local kx = px + pw - S(PAD_X) - ww - S(12) - kw
@@ -544,7 +545,7 @@ return function (C)
                 local f = math.sqrt(math.min(100, chance) / 100)
                 pdl:AddRectFilledMultiColor({ bx0, by }, { bx0 + (bx1 - bx0) * f, by + S(2) }, u32(tr.color, 0.35), u32(tr.color, 0.95), u32(tr.color, 0.95), u32(tr.color, 0.35))
                 if hov then
-                    local lines = { (r.name or '?') .. '  ·  ' .. (r.zone_name or ''), K.percent(chance) .. ' base chance  ·  ' .. tr.name }
+                    local lines = { (r.name or '?') .. '  ·  ' .. zname, K.percent(chance) .. ' base chance  ·  ' .. tr.name }
                     if r.group_rate and r.group_rate < 100 then lines[#lines + 1] = 'One of a group that drops ' .. K.percent(r.group_rate) .. ' of the time' end
                     lines[#lines + 1] = ''
                     lines[#lines + 1] = 'Click: its zone\'s map, where it spawns'

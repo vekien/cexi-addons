@@ -43,7 +43,7 @@ Settings: settings\addons\vanamaps\settings.json; pins: settings\addons\vanamaps
 
 addon.name    = 'vanamaps'
 addon.author  = 'Carver'
-addon.version = '1.4.0'
+addon.version = '1.4.1'
 addon.desc    = 'VanaMaps: interactive maps of every zone, with pins you can share in chat; on CatsEyeXI, every zone\'s monsters and a card for the one you target.'
 
 local imgui = vana.imgui
@@ -67,7 +67,8 @@ local K = require('pins')
 local SIDE, GAP = 264, 8
 local DEFAULT_W, DEFAULT_H = 900, 660
 local DEFAULTS = {
-    key = 'm', scale = 0, theme = 'aurora', opacity = 100, quality = 2048, size = { w = DEFAULT_W, h = DEFAULT_H }, sidebar = true, side_tab = 'zones',
+    key = 'm', scale = 0, theme = 'aurora', opacity = 100,
+    zone_lang = 'auto', -- (zone names: 'auto', the client's own, Japanese on a Japanese client; or 'en', English) quality = 2048, size = { w = DEFAULT_W, h = DEFAULT_H }, sidebar = true, side_tab = 'zones',
     follow = true, party = true, target = true, rulers = true, names = true, cards = true, pin_size = 100,
     collapsed = {}, last = { zone = 0, floor = 0 }, layout_checked = false,
     exits = true, crystals = true,
@@ -205,17 +206,77 @@ end
 -- Zones
 -------------------------------------------------------------------------------
 
+-- the game's own name for a zone, as it is (Shift-JIS; Japanese on a Japanese client), or nil
+local function game_zone_name(id)
+    local ok, s = pcall(vana.ashita.string, 'zones.names', id)
+    return (ok and type(s) == 'string' and s ~= '') and s or nil
+end
+
+-- Whether the client is a Japanese one: VanaCore's [language] playonline (1 Japanese, 2 English), else whether the
+-- game's own zone names are (Southern San d'Oria's, Bastok Mines', Windurst Woods'). Decided once something says;
+-- until then (the game's strings not read yet) it's English, asked again each second.
+local japanese_client, asked_at = nil, -1
+function C.japanese_client()
+    if japanese_client ~= nil then return japanese_client end
+    local t = vana.time.clock()
+    if t - asked_at < 1 then return false end
+    asked_at = t
+    local ok, v = pcall(vana.config.get, 'language', 'playonline')
+    v = ok and tostring(v or '') or ''
+    if v == '1' or v == '2' then
+        japanese_client = v == '1'
+    else
+        for _, id in ipairs({ 230, 234, 241 }) do
+            local s = game_zone_name(id)
+            if s then japanese_client = s:find('[\128-\255]') ~= nil break end
+        end
+    end
+    return japanese_client or false
+end
+
+-- Zone names in Japanese: on a Japanese client unless the player picked English (cfg.zone_lang), and only once a
+-- Japanese font is loaded (ui.lua: Meiryo, Yu Gothic, MS Gothic...), as Inter has no kana or kanji to draw them with.
+-- The kit is told before its first frame, so it loads one (or later, the faces chosen again, if the client's language
+-- was found out later); a PC without one gets the English names.
+local function want_japanese() return cfg.zone_lang ~= 'en' and C.japanese_client() end
+F.want_japanese = want_japanese()
+-- the zone-names setting applied: the faces are chosen again next frame, and the names read again
+function C.apply_zone_lang()
+    F.want_japanese = want_japanese()
+    U.reload_fonts()
+end
+local function japanese_names()
+    local want = want_japanese()
+    if want ~= (F.want_japanese or false) then C.apply_zone_lang() return false end
+    return want and F.loaded and F.japanese_font or false
+end
+function C.zone_names_lang() return japanese_names() and 'ja' or 'en' end -- (for what keeps names: built again on a change)
+
+-- a zone's English name: the game's own when it is English (it has the apostrophes: "Chateau d'Oraguille"), else
+-- VanaCore's table. For chat (a pin shared, what /vmap says) and wherever the name must read on any client.
+local names_en = {}
+function C.zone_name_en(id)
+    local n = names_en[id]
+    if n then return n end
+    local s = game_zone_name(id)
+    if s and not s:find('[\128-\255]') then n = s end
+    if n == nil then
+        local ok, row = pcall(function () return vana.gamedata.zones[id] end)
+        n = ok and type(row) == 'table' and type(row.name) == 'string' and row.name ~= '' and row.name or nil
+    end
+    n = n or ('Zone ' .. id)
+    names_en[id] = n
+    return n
+end
+
+-- a zone's name as the window shows it: the client's own (Japanese on a Japanese client, with a font to draw it), else English
 function C.zone_name(id)
+    if not japanese_names() then return C.zone_name_en(id) end
     local n = C.zone_names[id]
     if n then return n end
-    -- the game's own name first (it has the apostrophes: "Chateau d'Oraguille"), then VanaCore's table
-    local ok, s = pcall(vana.ashita.string, 'zones.names', id)
-    n = ok and type(s) == 'string' and s ~= '' and vana.encoding.from_shift_jis(s) or nil
-    if n == nil or n == '' then
-        local ok2, row = pcall(function () return vana.gamedata.zones[id] end)
-        n = ok2 and type(row) == 'table' and row.name or nil
-    end
-    n = (n ~= nil and n ~= '') and n or ('Zone ' .. id)
+    local s = game_zone_name(id)
+    n = s and vana.encoding.from_shift_jis(s) or nil
+    n = (n ~= nil and n ~= '') and n or C.zone_name_en(id)
     C.zone_names[id] = n
     return n
 end
@@ -235,10 +296,13 @@ function C.find_zone(text)
     if id and DATA.zones[id] then return id end
     local starts, has = nil, nil
     for _, z in ipairs(DATA.order) do
-        local name = C.zone_name(z):lower()
-        if name == text then return z end
-        if starts == nil and name:sub(1, #text) == text then starts = z end
-        if has == nil and name:find(text, 1, true) then has = z end
+        -- (by the name the window shows, and by the English one: /vmap goto works the same on any client)
+        local shown, en = C.zone_name(z):lower(), C.zone_name_en(z):lower()
+        for _, name in ipairs(shown == en and { shown } or { shown, en }) do
+            if name == text then return z end
+            if starts == nil and name:sub(1, #text) == text then starts = z end
+            if has == nil and name:find(text, 1, true) then has = z end
+        end
     end
     return starts or has
 end
@@ -542,7 +606,7 @@ function C.square(pin)
 end
 
 function C.token(pin)
-    return K.token(pin, C.zone_name(pin.zone), C.square(pin))
+    return K.token(pin, C.zone_name_en(pin.zone), C.square(pin)) -- (English: chat carries ASCII, and anyone may read it)
 end
 
 local CHANNELS = {
@@ -1272,7 +1336,18 @@ local function settings_page(dl, x, y, w)
     label(x, ly, 'Pins')
     local pv, pmoved = G.slider(dl, '##vm_pinsize', cx, ly + S(ROW) / 2, cw, cfg.pin_size, 60, 200, '%.0f%%', 5)
     if pmoved then cfg.pin_size = pv changed = true end
-    ly = ly + S(ROW + 8)
+    ly = ly + S(ROW)
+    -- a Japanese client: the zones' names in Japanese (the game's own), or in English
+    if C.japanese_client() then
+        label(x, ly, 'Zone names')
+        local zl = G.chips(dl, '##vm_zonelang', cx, ly + S(ROW) / 2, cw, { { 'auto', 'Japanese' }, { 'en', 'English' } }, cfg.zone_lang)
+        if zl ~= nil and zl ~= cfg.zone_lang then cfg.zone_lang = zl C.apply_zone_lang() changed = true end
+        ly = ly + S(ROW + 2)
+        if cfg.zone_lang ~= 'en' and F.loaded and not F.japanese_font then
+            ly = small(x, ly, 'No Japanese font found (Meiryo, Yu Gothic or MS Gothic in C:\\Windows\\Fonts): the names are in English', col, P.warn) + S(2)
+        end
+    end
+    ly = ly + S(8)
 
     ly = G.section(dl, x, ly, col, 'MAPS', G.CP.layers)
     local packs = DATA.packs()
@@ -1959,7 +2034,7 @@ vana.events.on('command', function (e)
         local p = pin_here(rest)
         if p == nil then say('the game has no map for where you stand') return true end
         local pin = C.add_pin(p.zone, p.floor, p.mx, p.my, { title = rest })
-        say('pinned ' .. C.zone_name(pin.zone) .. ' (' .. C.square(pin) .. ')' .. (rest ~= '' and (': ' .. rest) or ''))
+        say('pinned ' .. C.zone_name_en(pin.zone) .. ' (' .. C.square(pin) .. ')' .. (rest ~= '' and (': ' .. rest) or ''))
         if st.open then st.sel = pin end
     elseif what == 'share' then
         local pin = (st.open and st.sel) or (ns.open and ns.sel) or pin_here('')

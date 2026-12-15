@@ -24,13 +24,17 @@ return function (C)
         st.pad_seat = true
     end
 
-    -- the zones with maps, by group and region, each region's by name; built once
+    -- the zones with maps, by group and region, each region's by name; built once (again if the names change language)
     local function groups()
-        if L.groups then return L.groups end
+        if L.groups and L.groups_lang == C.zone_names_lang() then return L.groups end
+        L.groups_lang = C.zone_names_lang()
         local by_region, loose = {}, {}
         for _, zone in ipairs(DATA.order) do
             local r = REG.of_zone[zone]
-            local row = { id = zone, name = C.zone_name(zone), lower = C.zone_name(zone):lower(), floors = #DATA.zones[zone].floors }
+            local name = C.zone_name(zone)
+            local row = { id = zone, name = name, lower = name:lower(), floors = #DATA.zones[zone].floors }
+            -- (a search finds a zone by its English name too, where the names are Japanese)
+            row.find = name == C.zone_name_en(zone) and row.lower or (row.lower .. '\n' .. C.zone_name_en(zone):lower())
             if r ~= nil and REG.names[r] then
                 by_region[r] = by_region[r] or {}
                 table.insert(by_region[r], row)
@@ -169,7 +173,7 @@ return function (C)
         local text = search(dl, '##vm_zsearch', 'Search zones and regions', st.query.zones, x, y, w)
         local counts = pin_counts()
         -- the rows are built when what they show changes (the search, a group folded, a pin added), not every frame
-        local key = text .. '|' .. tostring(C.pins_rev) .. '|' .. tostring(L.fold_rev)
+        local key = text .. '|' .. tostring(C.pins_rev) .. '|' .. tostring(L.fold_rev) .. '|' .. C.zone_names_lang()
         local rows = L.zone_rows_key == key and L.zone_rows or nil
         if rows == nil then
         rows = {}
@@ -182,7 +186,7 @@ return function (C)
                     local whole = r.lower:find(text, 1, true) ~= nil
                     local head = false
                     for _, z in ipairs(r.zones) do
-                        if whole or z.lower:find(text, 1, true) then
+                        if whole or z.find:find(text, 1, true) then
                             if not head then
                                 head = true
                                 rows[#rows + 1] = { units = 22, draw = function (rdl, rx, ry, rw)
