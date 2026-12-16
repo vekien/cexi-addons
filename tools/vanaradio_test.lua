@@ -502,6 +502,32 @@ do
     check('the old gone', c.swaps.town == nil and c.zones == nil, true)
 end
 
+-- battle in a party: Party left on the server's is the row's Battle (the game plays the party's slot in any party)
+do
+    w = world()
+    local id = w.E.pl_new('Combat', 109)
+    w.E.pl_toggle(id, 152)
+    w.set(SANDY, { day = 'pl:' .. id, night = 'pl:' .. id, solo = 125 })
+    w.zone(SANDY, 107)
+    check('battle alone', w.game[2], 125)
+    check('in a party, Battle\'s song', w.game[3], 125)
+    w.set(SANDY, { solo = 'pl:' .. id })
+    w.run(2)
+    check('a playlist in Battle', w.E.pl_has(id, w.game[2]), true)
+    check('the same pick in a party', w.game[3], w.game[2])
+    w.set(SANDY, { party = 191 })
+    w.run(2)
+    check('a Party of its own wins', w.game[3], 191)
+    -- (the closest row: a zone's Battle over every zone's Party)
+    w.E.row(SANDY).party, w.E.row(SANDY).solo = nil, 125
+    w.set('all', { party = 177 })
+    w.run(2)
+    check('the zone\'s Battle over every zone\'s Party', w.game[3], 125)
+    w.set(SANDY, nil)
+    w.run(5)
+    check('every zone\'s Party', w.game[3], 177)
+end
+
 -- playlists
 do
     w = world()

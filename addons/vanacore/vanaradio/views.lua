@@ -809,7 +809,8 @@ return function (C)
     end
 
     -- A cell: its choice (or Server), and a click opens the dropdown under it
-    local function cell(dl, key, x, y, w, h, value, set, title)
+    -- (`follows`: what a cell left on the server's plays all the same, the row's Battle in its Party: shown faint, as that)
+    local function cell(dl, key, x, y, w, h, value, set, title, follows)
         imgui.SetCursorScreenPos({ x, y })
         local pressed, over, hv = U.hit(key, w, h, S(7))
         local mine = value ~= nil
@@ -817,14 +818,18 @@ return function (C)
         dl:AddRectFilled({ x, y }, { x + w, y + h }, u32(mine and P.accent or P.well, mine and (0.14 + 0.1 * hv) or 0.85), S(7))
         local edge = open and P.cyan or (mine and P.accent or mix(P.line, P.accent, hv))
         dl:AddRect({ x, y }, { x + w, y + h }, u32(edge, open and 0.95 or (mine and 0.5 + 0.4 * hv or 0.9)), S(7), 15, 1)
-        local cp = not mine and CP.server or (value == 0 and CP.mute or (value == E.MIX and CP.dice or (E.pl_of(value) and CP.ordered or CP.music)))
+        local shows = mine and value or follows
+        local cp = shows == nil and CP.server or (shows == 0 and CP.mute or (shows == E.MIX and CP.dice or (E.pl_of(shows) and CP.ordered or CP.music)))
         G.icon(dl, x + S(11), y + h / 2, cp, mine and P.cyan or P.faint, T.tiny)
-        local name = mine and C.choice_name(value) or 'Server'
+        local name = shows ~= nil and C.choice_name(shows) or 'Server'
         local font = mine and F.semi or F.text
         local shown = U.fit(name, font, T.tiny, w - S(38))
         U.text_mid(dl, x + S(21), y + h / 2, shown, mine and P.text or mix(P.faint, P.dim, hv), font, T.tiny)
         G.icon(dl, x + w - S(9), y + h / 2, CP.chev_down, mix(P.faint, P.text, math.max(hv, open and 1 or 0)), T.tiny * 0.7)
-        if over and not open and shown ~= name then G.tip(name) end
+        if over and not open then
+            if not mine and follows ~= nil then G.tip(name .. ': Battle\'s, in a party too. Pick a song for a party of its own.')
+            elseif shown ~= name then G.tip(name) end
+        end
         if pressed then open_dd('song', key, value, set, x, y, w, h, title) end
     end
 
@@ -954,7 +959,8 @@ return function (C)
             else
                 for _, c in ipairs(COLS) do
                     local field = c[1]
-                    cell(dl, '##vr_c' .. tostring(r.where) .. field, cx, y + S(4.5), cw, rh - S(9), r[field], function (v) r[field] = v end, name .. ': ' .. c[2])
+                    cell(dl, '##vr_c' .. tostring(r.where) .. field, cx, y + S(4.5), cw, rh - S(9), r[field], function (v) r[field] = v end, name .. ': ' .. c[2],
+                        field == 'party' and r.solo or nil)
                     cx = cx + cw + gap
                 end
             end

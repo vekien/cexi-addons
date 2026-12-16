@@ -280,10 +280,14 @@ return function (env)
             -- (no mount song: another addon has taken mount music out, and it stays out)
             if slot == MOUNT and (E.server[slot] or 0) == 0 then return nil end
             for _, where in ipairs(E.order(slot)) do
-                local r = where and find_row(c.rows, where)
-                if r and r[field] ~= nil then
+                local r = where and find_row(c.rows, where) or nil
+                local pick, as = nil, field
+                if r then pick = r[field] end
+                -- (a party left on the server's: the row's Battle, which is battle in a party too, and the same pick)
+                if r and pick == nil and slot == PARTY then pick, as = r.solo, 'solo' end
+                if pick ~= nil then
                     -- (a mix is one song by day and by night)
-                    return resolve(r[field], tostring(where) .. ':' .. (slot <= NIGHT and 'zone' or field))
+                    return resolve(pick, tostring(where) .. ':' .. (slot <= NIGHT and 'zone' or as))
                 end
             end
             return nil

@@ -10,7 +10,9 @@ The game's music as you like it, in a window opened with `/radio`.
 - **Playlists.** Your own, under those, to loop or shuffle (below).
 - **Swaps.** A table: *Add swap* adds a row for the zone you are in. A click on its place changes it to another zone, a kind
   of place (towns, fields, dungeons, everywhere else), the silent ones of a kind, or every zone. Each row has a song for
-  the day, the night, battle alone, battle in a party and mounts, *Server* where it's left alone. The Mog House, fishing
+  the day, the night, battle alone, battle in a party and mounts, *Server* where it's left alone. The game plays
+  the party's battle song whenever you are in a party, so a *Party* left on *Server* plays the row's *Battle* (shown faint
+  in its cell); a song in *Party* is for a party alone. The Mog House, fishing
   and defeat are places too, with one song each, at the top of the table.
 - **Music for silent zones.** About half the game's zones have none: a row for silent zones (or silent towns, fields...)
   gives them music without touching the zones that have their own.
